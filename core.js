@@ -89,6 +89,49 @@
     });
   }
 
+
+  // Logo 尺寸：宽度占图宽百分比，高度按原比例
+  function logoDims(imgW, pct, logoW, logoH) {
+    var w = Math.max(10, Math.round(imgW * clamp(Number(pct) || 15, 2, 80) / 100));
+    var ratio = (logoW > 0 && logoH > 0) ? logoH / logoW : 1;
+    return { width: w, height: Math.max(1, Math.round(w * ratio)) };
+  }
+
+  // 水印单元（Logo+文字堆叠）的包围盒左上角：由九宫格锚点对齐方式推导
+  function unitBox(a, unitW, unitH) {
+    var left = a.align === 'left' ? a.x : (a.align === 'right' ? a.x - unitW : a.x - unitW / 2);
+    var top = a.baseline === 'top' ? a.y : (a.baseline === 'bottom' ? a.y - unitH : a.y - unitH / 2);
+    return { left: left, top: top };
+  }
+
+  var MODES = ['text', 'logo', 'both'];
+  // 预设清洗：localStorage 里的数据不可信，逐字段校验回退默认值
+  function normalizePreset(o) {
+    o = (o && typeof o === 'object') ? o : {};
+    function num(v, d, lo, hi) { v = Number(v); return isFinite(v) ? clamp(v, lo, hi) : d; }
+    return {
+      mode: MODES.indexOf(o.mode) >= 0 ? o.mode : 'text',
+      text: String(o.text == null ? '© 我的图片' : o.text).slice(0, 60),
+      color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff',
+      opacity: num(o.opacity, 60, 5, 100),
+      sizePct: num(o.sizePct, 4, 1, 15),
+      logoSizePct: num(o.logoSizePct, 15, 5, 50),
+      angle: num(o.angle, 0, -45, 45),
+      shadow: o.shadow !== false,
+      tile: !!o.tile,
+      pos: POSITIONS.indexOf(o.pos) >= 0 ? o.pos : 'bottom-right',
+      format: FORMATS[o.format] ? o.format : 'jpeg',
+      // Logo 仅接受 data:image/ 且限长，防 localStorage 爆仓/注入外链
+      logoData: (typeof o.logoData === 'string' && /^data:image\//.test(o.logoData) && o.logoData.length < 700000) ? o.logoData : ''
+    };
+  }
+
+  var BUILTIN_PRESETS = [
+    { name: '右下角署名', preset: { mode: 'text', text: '© 我的图片', color: '#ffffff', opacity: 70, sizePct: 3.5, logoSizePct: 15, angle: 0, shadow: true, tile: false, pos: 'bottom-right', format: 'jpeg' } },
+    { name: '全图防盗平铺', preset: { mode: 'text', text: '仅供预览 · 禁止转载', color: '#ffffff', opacity: 35, sizePct: 4, logoSizePct: 15, angle: -30, shadow: true, tile: true, pos: 'center', format: 'jpeg' } },
+    { name: '居中大字', preset: { mode: 'text', text: '样图 SAMPLE', color: '#ffffff', opacity: 50, sizePct: 10, logoSizePct: 15, angle: -15, shadow: true, tile: false, pos: 'center', format: 'jpeg' } }
+  ];
+
   // ZIP（store 无压缩）打包，files: [{name, data:Uint8Array}]，零依赖
   var CRC_TABLE = null;
   function crc32(bytes) {
@@ -147,7 +190,8 @@
 
   var api = { FORMATS: FORMATS, POSITIONS: POSITIONS, clamp: clamp, formatBytes: formatBytes,
     fontSizePx: fontSizePx, anchor: anchor, tileCenters: tileCenters, hexToRgba: hexToRgba,
-    outputName: outputName, dedupeNames: dedupeNames, crc32: crc32, buildZip: buildZip };
+    outputName: outputName, dedupeNames: dedupeNames, logoDims: logoDims, unitBox: unitBox,
+    normalizePreset: normalizePreset, BUILTIN_PRESETS: BUILTIN_PRESETS, crc32: crc32, buildZip: buildZip };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ImageWatermarkCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

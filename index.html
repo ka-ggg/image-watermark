@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>图片批量加水印 - 免费在线，图片不上传</title>
-<meta name="description" content="免费在线给图片批量加文字水印：自定义内容、字号、颜色、透明度，九宫格位置或全图平铺，批量下载或打包 ZIP。纯浏览器本地处理，图片不上传服务器，免注册打开即用。">
+<meta name="description" content="免费在线给图片批量加水印：文字/Logo/两者叠加，自定义字号、颜色、透明度，九宫格位置或全图平铺防盗，预设保存，批量下载或打包 ZIP。纯浏览器本地处理，图片不上传服务器，免注册打开即用。">
 <style>
   body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f7f9;color:#1c2333}
   main{max-width:860px;margin:0 auto;padding:28px 16px 48px}
@@ -32,7 +32,7 @@
 <body>
 <main>
   <h1>图片批量加水印</h1>
-  <p class="sub">一次给多张图片加同一文字水印：改内容、字号、颜色、透明度，选九宫格位置，或全图平铺防盗图。适合发图、交作业截图、商品图打标。<strong>纯浏览器本地处理，图片不上传服务器</strong>，免注册，打开即用。</p>
+  <p class="sub">一次给多张图片加同一水印：文字、Logo 图片或两者叠加，改字号、颜色、透明度，选九宫格位置或全图平铺防盗图，常用设置可存成预设下次一键套用。适合发图、交作业截图、商品图打标。<strong>纯浏览器本地处理，图片不上传服务器</strong>，免注册，打开即用。</p>
 
   <div id="drop" tabindex="0">
     <p style="margin:0;font-size:17px">把图片拖到这里，或点击选择</p>
@@ -42,6 +42,18 @@
 
   <div class="panel">
     <div class="row">
+      <label>水印类型
+        <select id="mode">
+          <option value="text" selected>文字</option>
+          <option value="logo">Logo 图片</option>
+          <option value="both">文字 + Logo</option>
+        </select>
+      </label>
+      <label>Logo 图片 <input id="logoFile" type="file" accept="image/*" style="max-width:200px"></label>
+      <span id="logoName" class="muted" style="font-size:13px">未选（建议透明底 PNG）</span>
+      <button id="logoClear" class="ghost" type="button" hidden style="padding:5px 12px;font-size:13px">移除 Logo</button>
+    </div>
+    <div class="row" style="margin-top:14px">
       <label>水印文字 <input id="text" type="text" value="© 我的图片" maxlength="60" style="width:180px"></label>
       <label>颜色 <input id="color" type="color" value="#ffffff"></label>
       <label>透明度 <span id="opacityVal">60</span>% <input id="opacity" type="range" min="5" max="100" value="60"></label>
@@ -49,6 +61,7 @@
     <div class="row" style="margin-top:14px">
       <label>字号（占图宽）<span id="sizeVal">4</span>% <input id="size" type="range" min="1" max="15" step="0.5" value="4"></label>
       <label>倾斜角度 <span id="angleVal">0</span>° <input id="angle" type="range" min="-45" max="45" value="0"></label>
+      <label>Logo 宽（占图宽）<span id="logoSizeVal">15</span>% <input id="logoSize" type="range" min="5" max="50" value="15"></label>
       <label><input id="shadow" type="checkbox" checked> 深色描边（浅色图上也看得清）</label>
     </div>
     <div class="row" style="margin-top:14px;align-items:flex-start">
@@ -63,6 +76,16 @@
           <option value="png">PNG（无损，体积大）</option>
         </select>
       </label>
+    </div>
+    <div class="row" style="margin-top:16px;border-top:1px solid #edf0f5;padding-top:14px">
+      <label>预设
+        <select id="presetList" style="max-width:220px"></select>
+      </label>
+      <button id="presetApply" class="ghost" type="button">套用预设</button>
+      <input id="presetName" type="text" placeholder="预设名，如：店铺商品图" maxlength="30" style="width:170px">
+      <button id="presetSave" class="ghost" type="button">保存当前为预设</button>
+      <button id="presetDelete" class="ghost" type="button">删除所选自存预设</button>
+      <span class="muted" style="font-size:13px">预设只存本机浏览器，不上传</span>
     </div>
     <div class="row" style="margin-top:16px">
       <button id="run" disabled>批量加水印</button>
@@ -102,6 +125,7 @@
   var items = []; // {file, url, bmp, outBlob, outName}
   var pos = 'bottom-right';
   var previewIdx = 0;
+  var logoBmp = null, logoDataUrl = '';
   var $ = function (id) { return document.getElementById(id); };
 
   // 九宫格按钮
@@ -128,37 +152,63 @@
       shadow: $('shadow').checked,
       tile: $('tile').checked,
       pos: pos,
-      format: $('format').value
+      format: $('format').value,
+      mode: $('mode').value,
+      logoSizePct: parseFloat($('logoSize').value)
     };
   }
 
   function drawWatermark(ctx, w, h, o) {
+    var wantText = o.mode !== 'logo';
+    var wantLogo = o.mode !== 'text' && !!logoBmp;
+    if (!wantText && !wantLogo) wantText = true; // 选了 Logo 但没上传时回退文字，避免空白成品
     var fs = C.fontSizePx(w, o.sizePct);
     ctx.save();
     ctx.font = '600 ' + fs + 'px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
-    ctx.fillStyle = C.hexToRgba(o.color, o.opacity);
-    if (o.shadow) {
-      ctx.shadowColor = 'rgba(0,0,0,' + Math.min(0.85, o.opacity + 0.15) + ')';
-      ctx.shadowBlur = Math.max(2, fs * 0.08);
-      ctx.shadowOffsetX = Math.max(1, fs * 0.03);
-      ctx.shadowOffsetY = Math.max(1, fs * 0.03);
-    }
+    var textW = wantText ? ctx.measureText(o.text).width : 0;
+    var ld = wantLogo ? C.logoDims(w, o.logoSizePct, logoBmp.width, logoBmp.height) : { width: 0, height: 0 };
+    var gap = (wantText && wantLogo) ? Math.round(fs * 0.35) : 0;
+    var unitW = Math.max(textW, ld.width);
+    var unitH = ld.height + gap + (wantText ? fs : 0);
     var rad = o.angle * Math.PI / 180;
+
+    function drawUnit(cx, cy) { // 以单元中心为原点绘制（调用方负责平移/旋转）
+      var top = -unitH / 2;
+      if (wantLogo) {
+        ctx.save();
+        ctx.globalAlpha = o.opacity;
+        if (o.shadow) { ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = Math.max(2, fs * 0.08); }
+        ctx.drawImage(logoBmp, -ld.width / 2, top, ld.width, ld.height);
+        ctx.restore();
+        top += ld.height + gap;
+      }
+      if (wantText) {
+        ctx.save();
+        ctx.fillStyle = C.hexToRgba(o.color, o.opacity);
+        if (o.shadow) {
+          ctx.shadowColor = 'rgba(0,0,0,' + Math.min(0.85, o.opacity + 0.15) + ')';
+          ctx.shadowBlur = Math.max(2, fs * 0.08);
+          ctx.shadowOffsetX = Math.max(1, fs * 0.03);
+          ctx.shadowOffsetY = Math.max(1, fs * 0.03);
+        }
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(o.text, 0, top);
+        ctx.restore();
+      }
+    }
+
     if (o.tile) {
-      var tw = ctx.measureText(o.text).width;
-      var gapX = tw + fs * 3, gapY = fs * 4.5;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var gapX = unitW + fs * 3, gapY = unitH + fs * 3.5;
       C.tileCenters(w, h, gapX, gapY).forEach(function (pt) {
-        ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(rad);
-        ctx.fillText(o.text, 0, 0); ctx.restore();
+        ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(rad); drawUnit(0, 0); ctx.restore();
       });
     } else {
       var margin = Math.round(Math.min(w, h) * 0.03) + 4;
-      var a = C.anchor(o.pos, w, h, ctx.measureText(o.text).width, fs, margin);
-      // 倾斜时绕锚点旋转，九宫格位置不漂移
-      ctx.translate(a.x, a.y); ctx.rotate(rad);
-      ctx.textAlign = a.align; ctx.textBaseline = a.baseline;
-      ctx.fillText(o.text, 0, 0);
+      var a = C.anchor(o.pos, w, h, unitW, unitH, margin);
+      var box = C.unitBox(a, unitW, unitH);
+      ctx.translate(box.left + unitW / 2, box.top + unitH / 2);
+      ctx.rotate(rad);
+      drawUnit(0, 0);
     }
     ctx.restore();
   }
@@ -268,7 +318,7 @@
   });
   $('clear').addEventListener('click', function () { items = []; previewIdx = 0; $('status').textContent = ''; render(); });
 
-  [['opacity', 'opacityVal'], ['size', 'sizeVal'], ['angle', 'angleVal']].forEach(function (pair) {
+  [['opacity', 'opacityVal'], ['size', 'sizeVal'], ['angle', 'angleVal'], ['logoSize', 'logoSizeVal']].forEach(function (pair) {
     $(pair[0]).addEventListener('input', function () { $(pair[1]).textContent = this.value; drawPreview(); });
   });
   $('tile').addEventListener('change', function () {
@@ -277,10 +327,112 @@
     if (this.checked && a.value === '0') { a.value = '-30'; $('angleVal').textContent = '-30'; }
     if (!this.checked && a.value === '-30') { a.value = '0'; $('angleVal').textContent = '0'; }
   });
-  ['text', 'color', 'shadow', 'tile', 'format'].forEach(function (id) {
+  ['text', 'color', 'shadow', 'tile', 'format', 'mode'].forEach(function (id) {
     $(id).addEventListener('input', drawPreview);
     $(id).addEventListener('change', drawPreview);
   });
+
+
+  // ---- Logo 上传 ----
+  function setLogo(bmp, dataUrl, name) {
+    logoBmp = bmp; logoDataUrl = dataUrl || '';
+    $('logoName').textContent = bmp ? ('已选：' + name) : '未选（建议透明底 PNG）';
+    $('logoClear').hidden = !bmp;
+    drawPreview();
+  }
+  $('logoFile').addEventListener('change', async function () {
+    var f = this.files[0]; this.value = '';
+    if (!f) return;
+    try {
+      var bmp = await loadBitmap(f);
+      var dataUrl = '';
+      if (f.size < 500000) { // 小 Logo 转 dataURL 随预设保存；大图只本次用
+        dataUrl = await new Promise(function (res) {
+          var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = function () { res(''); };
+          r.readAsDataURL(f);
+        });
+      }
+      setLogo(bmp, dataUrl, f.name + (dataUrl ? '' : '（过大，预设不保存此 Logo）'));
+      if ($('mode').value === 'text') $('mode').value = 'both';
+      drawPreview();
+    } catch (e) { $('status').textContent = 'Logo 读取失败：' + e.message; }
+  });
+  $('logoClear').addEventListener('click', function () { setLogo(null, '', ''); });
+
+  // ---- 预设（本机 localStorage） ----
+  var LS_KEY = 'image-watermark-presets-v1';
+  function loadUserPresets() {
+    try { var v = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function saveUserPresets(list) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(list)); return true; }
+    catch (e) { return false; }
+  }
+  function refreshPresetList(selectName) {
+    var sel = $('presetList'); sel.innerHTML = '';
+    C.BUILTIN_PRESETS.forEach(function (b, i) {
+      var op = document.createElement('option');
+      op.value = 'builtin:' + i; op.textContent = '内置 · ' + b.name; sel.appendChild(op);
+    });
+    loadUserPresets().forEach(function (u, i) {
+      var op = document.createElement('option');
+      op.value = 'user:' + i; op.textContent = '我的 · ' + u.name; sel.appendChild(op);
+    });
+    if (selectName) {
+      Array.prototype.forEach.call(sel.options, function (op) { if (op.textContent.indexOf(selectName) >= 0) sel.value = op.value; });
+    }
+  }
+  function currentPreset() {
+    var o = opts();
+    return C.normalizePreset({
+      mode: o.mode, text: o.text, color: o.color, opacity: Math.round(o.opacity * 100),
+      sizePct: o.sizePct, logoSizePct: o.logoSizePct, angle: o.angle,
+      shadow: o.shadow, tile: o.tile, pos: o.pos, format: o.format, logoData: logoDataUrl
+    });
+  }
+  async function applyPreset(raw) {
+    var pr = C.normalizePreset(raw);
+    $('mode').value = pr.mode; $('text').value = pr.text; $('color').value = pr.color;
+    $('opacity').value = pr.opacity; $('opacityVal').textContent = pr.opacity;
+    $('size').value = pr.sizePct; $('sizeVal').textContent = pr.sizePct;
+    $('logoSize').value = pr.logoSizePct; $('logoSizeVal').textContent = pr.logoSizePct;
+    $('angle').value = pr.angle; $('angleVal').textContent = pr.angle;
+    $('shadow').checked = pr.shadow; $('tile').checked = pr.tile; $('format').value = pr.format;
+    pos = pr.pos;
+    Array.prototype.forEach.call($('posGrid').children, function (x) { x.className = x.dataset.pos === pos ? 'on' : ''; });
+    if (pr.logoData) {
+      try {
+        var blob = await (await fetch(pr.logoData)).blob();
+        setLogo(await loadBitmap(blob), pr.logoData, '预设中的 Logo');
+      } catch (e) { /* Logo 损坏不阻断其余设置 */ }
+    }
+    drawPreview();
+  }
+  $('presetSave').addEventListener('click', function () {
+    var name = $('presetName').value.trim();
+    if (!name) { $('status').textContent = '先给预设起个名，再点保存。'; $('presetName').focus(); return; }
+    var list = loadUserPresets().filter(function (u) { return u.name !== name; });
+    list.push({ name: name, preset: currentPreset() });
+    if (!saveUserPresets(list)) { $('status').textContent = '预设保存失败：浏览器存储不可用或已满。'; return; }
+    refreshPresetList(name);
+    $('status').textContent = '预设「' + name + '」已存本机，下次打开套用即可。';
+  });
+  $('presetApply').addEventListener('click', function () {
+    var v = $('presetList').value.split(':');
+    var src = v[0] === 'builtin' ? C.BUILTIN_PRESETS[+v[1]] : loadUserPresets()[+v[1]];
+    if (!src) return;
+    applyPreset(src.preset);
+    $('status').textContent = '已套用预设「' + src.name + '」。';
+  });
+  $('presetDelete').addEventListener('click', function () {
+    var v = $('presetList').value.split(':');
+    if (v[0] !== 'user') { $('status').textContent = '内置预设不能删，选一个「我的」预设再删。'; return; }
+    var list = loadUserPresets(); var gone = list.splice(+v[1], 1)[0];
+    saveUserPresets(list); refreshPresetList();
+    $('status').textContent = '已删除预设「' + (gone ? gone.name : '') + '」。';
+  });
+  refreshPresetList();
 
   var drop = $('drop');
   drop.addEventListener('click', function () { $('file').click(); });

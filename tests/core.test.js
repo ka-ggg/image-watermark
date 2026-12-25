@@ -35,6 +35,26 @@ assert.strictEqual(C.outputName('a.b.png', 'png'), 'a.b-watermark.png');
 assert.deepStrictEqual(C.dedupeNames(['x.jpg', 'x.jpg', 'y.jpg', 'x.jpg']),
   ['x.jpg', 'x-2.jpg', 'y.jpg', 'x-3.jpg']);
 
+
+// logoDims / unitBox
+assert.deepStrictEqual(C.logoDims(1000, 15, 200, 100), { width: 150, height: 75 });
+assert.deepStrictEqual(C.logoDims(100, 15, 0, 0), { width: 15, height: 15 });
+let box = C.unitBox(C.anchor('bottom-right', 1000, 800, 0, 0, 30), 200, 100);
+assert.deepStrictEqual(box, { left: 770, top: 670 });
+box = C.unitBox(C.anchor('center', 1000, 800, 0, 0, 30), 200, 100);
+assert.deepStrictEqual(box, { left: 400, top: 350 });
+
+// normalizePreset：脏数据回退、合法保留、logoData 白名单
+let pr = C.normalizePreset({ mode: 'hack', opacity: 999, color: 'red', pos: 'x', logoData: 'https://evil.example/x.png', text: '店名' });
+assert.strictEqual(pr.mode, 'text'); assert.strictEqual(pr.opacity, 100);
+assert.strictEqual(pr.color, '#ffffff'); assert.strictEqual(pr.pos, 'bottom-right');
+assert.strictEqual(pr.logoData, ''); assert.strictEqual(pr.text, '店名');
+pr = C.normalizePreset({ mode: 'both', tile: true, angle: -30, logoData: 'data:image/png;base64,AAA' });
+assert.strictEqual(pr.mode, 'both'); assert.strictEqual(pr.tile, true);
+assert.strictEqual(pr.logoData, 'data:image/png;base64,AAA');
+assert.strictEqual(C.BUILTIN_PRESETS.length, 3);
+C.BUILTIN_PRESETS.forEach(b => assert.ok(C.normalizePreset(b.preset).text.length > 0));
+
 // ZIP store 结构：本地头签名 + EOCD 条目数
 (async () => {
   const zip = C.buildZip([

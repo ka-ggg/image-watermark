@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>图片批量加水印 - 免费在线，图片不上传</title>
-<meta name="description" content="免费在线给图片批量加水印：文字/Logo/两者叠加，自定义字号、颜色、透明度，九宫格位置或全图平铺防盗，预设保存，批量下载或打包 ZIP。纯浏览器本地处理，图片不上传服务器，免注册打开即用。">
+<meta name="description" content="免费在线给图片批量加水印：文字/Logo/两者叠加，自动按 EXIF 转正，可调 JPG 质量、限制最大边长，九宫格或全图平铺防盗，预设保存，批量下载或打包 ZIP，也能导出多页 PDF。纯浏览器本地处理，图片不上传服务器，免注册打开即用。">
 <style>
   body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f7f9;color:#1c2333}
   main{max-width:860px;margin:0 auto;padding:28px 16px 48px}
@@ -23,7 +23,10 @@
   table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
   th,td{padding:8px 6px;border-bottom:1px solid #edf0f5;text-align:left;vertical-align:middle}
   td img{width:52px;height:52px;object-fit:cover;border-radius:8px;display:block}
-  .ok{color:#178a4c;font-weight:600}.muted{color:#7a8398}
+  .tableWrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #listPanel table{min-width:620px}
+  .ok{color:#178a4c;font-weight:600}.muted{color:#7a8398}.err{color:#bd3a2b;font-weight:600}
+  .doneCard{border-color:#bfe3cf;background:#f4fbf7}
   #preview{max-width:100%;max-height:420px;border-radius:10px;display:block;margin:0 auto;background:#eef1f7}
   footer{margin-top:28px;color:#7a8398;font-size:13px;line-height:1.8}
   a{color:#3b6fe0}
@@ -32,7 +35,7 @@
 <body>
 <main>
   <h1>图片批量加水印</h1>
-  <p class="sub">一次给多张图片加同一水印：文字、Logo 图片或两者叠加，改字号、颜色、透明度，选九宫格位置或全图平铺防盗图，常用设置可存成预设下次一键套用。适合发图、交作业截图、商品图打标。<strong>纯浏览器本地处理，图片不上传服务器</strong>，免注册，打开即用。</p>
+  <p class="sub">一次给多张图片加同一水印：文字、Logo 图片或两者叠加，改字号、颜色、透明度，选九宫格位置或全图平铺防盗图，常用设置可存成预设下次一键套用。手机竖拍图会按 EXIF 方向自动转正（导出时重新编码，不带定位等 EXIF 元数据），可调 JPG 质量、限制最大边长，成品可逐张下载、打包 ZIP 或导出多页 PDF。适合发图、交作业截图、商品图打标、证件/复印件用途声明。<strong>纯浏览器本地处理，图片不上传服务器</strong>，免注册，打开即用。</p>
 
   <div id="drop" tabindex="0">
     <p style="margin:0;font-size:17px">把图片拖到这里，或点击选择</p>
@@ -77,6 +80,17 @@
         </select>
       </label>
     </div>
+    <div class="row" style="margin-top:14px">
+      <label>JPG 质量 <span id="qualityVal">92</span>% <input id="quality" type="range" min="50" max="100" value="92"></label>
+      <label>最大边长
+        <select id="maxSide">
+          <option value="" selected>原尺寸（不放大）</option>
+          <option value="2048">2048 px</option>
+          <option value="1280">1280 px</option>
+        </select>
+      </label>
+      <span class="muted" style="font-size:13px">最大边长只缩不放；JPG 质量影响 JPG 成品，PNG 成品导出 PDF 时按此质量转为 JPEG。</span>
+    </div>
     <div class="row" style="margin-top:16px;border-top:1px solid #edf0f5;padding-top:14px">
       <label>预设
         <select id="presetList" style="max-width:220px"></select>
@@ -90,25 +104,38 @@
     <div class="row" style="margin-top:16px">
       <button id="run" disabled>批量加水印</button>
       <button id="zip" class="ghost" disabled>全部打包下载 ZIP</button>
+      <button id="pdf" class="ghost" disabled>导出 PDF（多页）</button>
       <button id="clear" class="ghost" disabled>清空</button>
-      <span id="status" class="muted"></span>
+      <span id="status" class="muted" aria-live="polite"></span>
     </div>
   </div>
 
   <div class="panel" id="previewPanel" hidden>
     <p class="muted" style="margin:0 0 10px;font-size:14px">预览（第一张，改设置实时更新；点下方任意一行可切换预览）</p>
+    <p id="previewError" class="err" style="margin:0" hidden></p>
     <canvas id="preview"></canvas>
   </div>
 
   <div class="panel" id="listPanel" hidden>
-    <table>
-      <thead><tr><th></th><th>文件</th><th>原始</th><th>加水印后</th><th></th></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
+    <div class="tableWrap">
+      <table>
+        <thead><tr><th></th><th>文件</th><th>原始</th><th>加水印后（尺寸 / 大小）</th><th></th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel doneCard" id="doneCard" hidden>
+    <p style="margin:0 0 8px;font-weight:600">水印处理完成，下一步：</p>
+    <p style="margin:0;line-height:1.9;font-size:14px">还要把图片压到指定 KB？去
+      <a href="https://ka-ggg.github.io/image-compress/?utm_source=image-watermark&amp;utm_medium=done">图片压缩 / 格式转换</a>；
+      或者给证件照换底色：<a href="https://ka-ggg.github.io/id-photo-bg/?utm_source=image-watermark&amp;utm_medium=done">证件照换底色</a>。
+    </p>
   </div>
 
   <footer>
-    说明：字号按图片宽度百分比计算，批量图尺寸不一时水印大小比例一致；转 JPG 时透明背景会填成白色。加水印后原图无法从成品恢复，请保留原图。<br>
+    隐私：纯前端本地处理，图片不上传服务器，页面不加载第三方统计脚本；关掉页面图片即消失。（同系列的表格清洗在线版不同：文件会上传到服务器内存中处理。）<br>
+    说明：字号按图片宽度百分比计算，批量图尺寸不一时水印大小比例一致；转 JPG 时透明背景会填成白色。加水印后原图无法从成品恢复，请保留原图。导出会自动按 EXIF 方向转正，并重新编码去除定位/设备等 EXIF 元数据。<br>
     作者是一名高二在读学生，负责提需求与验收；本工具主要由 AI（Muse）协助完成，在此致谢。同系列：
     <a href="https://ka-ggg.github.io/table-cleaner/?utm_source=image-watermark&amp;utm_medium=footer&amp;utm_campaign=micro-tools">表格清洗</a> ·
     <a href="https://ka-ggg.github.io/table-split-merge/?utm_source=image-watermark&amp;utm_medium=footer&amp;utm_campaign=micro-tools">表格拆分/合并</a> ·
@@ -122,7 +149,8 @@
 (function () {
   'use strict';
   var C = window.ImageWatermarkCore;
-  var items = []; // {file, url, bmp, outBlob, outName}
+  var items = []; // {file, url, bmp, outBlob, outName, outW, outH, state, error}
+  var processing = false;
   var pos = 'bottom-right';
   var previewIdx = 0;
   var logoBmp = null, logoDataUrl = '';
@@ -154,7 +182,9 @@
       pos: pos,
       format: $('format').value,
       mode: $('mode').value,
-      logoSizePct: parseFloat($('logoSize').value)
+      logoSizePct: parseFloat($('logoSize').value),
+      quality: C.clamp(parseInt($('quality').value, 10) || 92, 50, 100) / 100,
+      maxSide: parseInt($('maxSide').value, 10) || 0
     };
   }
 
@@ -213,50 +243,92 @@
     ctx.restore();
   }
 
-  function loadBitmap(file) {
-    if (window.createImageBitmap) return createImageBitmap(file);
+  function loadBitmapByImage(file) {
     return new Promise(function (res, rej) {
       var img = new Image();
       img.onload = function () { res(img); };
-      img.onerror = rej;
+      img.onerror = function () { rej(new Error('图片无法读取或格式不受支持')); };
       img.src = URL.createObjectURL(file);
     });
+  }
+
+  function loadBitmap(file) {
+    // 显式声明按 EXIF 方向转正（现代浏览器默认即 from-image），取不到选项时回退。
+    // Image 回退在支持 image-orientation 的浏览器里同样按 EXIF 转正；都不行则明确报错。
+    if (window.createImageBitmap) {
+      var plain = function () {
+        return createImageBitmap(file).catch(function () { return loadBitmapByImage(file); });
+      };
+      try {
+        return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(plain);
+      } catch (e) {
+        return plain();
+      }
+    }
+    return loadBitmapByImage(file);
   }
 
   async function drawPreview() {
     var it = items[previewIdx];
     $('previewPanel').hidden = !it;
     if (!it) return;
-    if (!it.bmp) it.bmp = await loadBitmap(it.file);
-    var maxSide = 1000;
-    var s = Math.min(1, maxSide / Math.max(it.bmp.width, it.bmp.height));
-    var cv = $('preview');
-    cv.width = Math.max(1, Math.round(it.bmp.width * s));
-    cv.height = Math.max(1, Math.round(it.bmp.height * s));
-    var ctx = cv.getContext('2d');
-    ctx.drawImage(it.bmp, 0, 0, cv.width, cv.height);
-    drawWatermark(ctx, cv.width, cv.height, opts());
+    try {
+      if (!it.bmp) it.bmp = await loadBitmap(it.file);
+      var maxSide = 1000;
+      var s = Math.min(1, maxSide / Math.max(it.bmp.width, it.bmp.height));
+      var cv = $('preview');
+      cv.width = Math.max(1, Math.round(it.bmp.width * s));
+      cv.height = Math.max(1, Math.round(it.bmp.height * s));
+      var ctx = cv.getContext('2d');
+      ctx.drawImage(it.bmp, 0, 0, cv.width, cv.height);
+      drawWatermark(ctx, cv.width, cv.height, opts());
+      cv.hidden = false;
+      $('previewError').hidden = true;
+      $('previewError').textContent = '';
+    } catch (e) {
+      $('preview').hidden = true;
+      $('previewError').hidden = false;
+      $('previewError').textContent = '这张图无法预览：' + (e && e.message ? e.message : '图片无法读取');
+    }
   }
 
   function render() {
+    var busy = processing;
     $('listPanel').hidden = items.length === 0;
-    $('run').disabled = items.length === 0;
-    $('clear').disabled = items.length === 0;
-    $('zip').disabled = !items.some(function (i) { return i.outBlob; });
+    $('run').disabled = items.length === 0 || busy;
+    $('clear').disabled = items.length === 0 || busy;
+    $('zip').disabled = busy || !items.some(function (i) { return i.outBlob; });
+    $('pdf').disabled = items.length === 0 || busy;
     var tb = $('tbody'); tb.innerHTML = '';
     items.forEach(function (it, idx) {
       var tr = document.createElement('tr');
       tr.style.cursor = 'pointer';
-      var after = it.outBlob ? C.formatBytes(it.outBlob.size) : '<span class="muted">待处理</span>';
-      tr.innerHTML = '<td><img alt=""></td><td></td><td>' + C.formatBytes(it.file.size) + '</td><td>' + after + '</td><td></td>';
-      tr.querySelector('img').src = it.url;
-      tr.children[1].textContent = it.file.name;
+      var tdThumb = document.createElement('td');
+      var img = document.createElement('img'); img.alt = ''; img.src = it.url; tdThumb.appendChild(img);
+      var tdName = document.createElement('td'); tdName.textContent = it.file.name;
+      var tdOrig = document.createElement('td'); tdOrig.textContent = C.formatBytes(it.file.size);
+      var tdAfter = document.createElement('td');
+      if (it.outBlob) {
+        tdAfter.textContent = C.formatBytes(it.outBlob.size) + ' · ' + it.outW + '×' + it.outH;
+      } else if (it.state === 'error') {
+        var errSpan = document.createElement('span'); errSpan.className = 'err';
+        errSpan.textContent = '失败：' + (it.error || '图片无法读取或格式不受支持');
+        tdAfter.appendChild(errSpan);
+      } else if (it.state === 'working') {
+        var wSpan = document.createElement('span'); wSpan.className = 'ok'; wSpan.textContent = '处理中…';
+        tdAfter.appendChild(wSpan);
+      } else {
+        var pSpan = document.createElement('span'); pSpan.className = 'muted'; pSpan.textContent = '待处理';
+        tdAfter.appendChild(pSpan);
+      }
+      var tdLink = document.createElement('td');
       if (it.outBlob) {
         var a = document.createElement('a');
         a.textContent = '下载'; a.href = URL.createObjectURL(it.outBlob); a.download = it.outName;
-        a.addEventListener('click', function (e) { e.stopPropagation(); });
-        tr.children[4].appendChild(a);
+        a.addEventListener('click', function (e) { e.stopPropagation(); $('doneCard').hidden = false; });
+        tdLink.appendChild(a);
       }
+      [tdThumb, tdName, tdOrig, tdAfter, tdLink].forEach(function (td) { tr.appendChild(td); });
       tr.addEventListener('click', function () { previewIdx = idx; drawPreview(); });
       tb.appendChild(tr);
     });
@@ -264,10 +336,12 @@
   }
 
   function addFiles(fileList) {
+    if (processing) { $('status').textContent = '正在处理，请等本批完成后再添加图片。'; return; }
     var added = 0;
     Array.prototype.forEach.call(fileList, function (f) {
       if (!/^image\//.test(f.type)) return;
-      items.push({ file: f, url: URL.createObjectURL(f), bmp: null, outBlob: null, outName: '' });
+      items.push({ file: f, url: URL.createObjectURL(f), bmp: null, outBlob: null, outName: '',
+        outW: 0, outH: 0, state: 'pending', error: '' });
       added++;
     });
     if (added) $('status').textContent = '已添加 ' + items.length + ' 张，调好水印后点「批量加水印」。';
@@ -280,7 +354,8 @@
 
   async function processOne(it, o) {
     if (!it.bmp) it.bmp = await loadBitmap(it.file);
-    var w = it.bmp.width, h = it.bmp.height;
+    var dims = C.fitDimensions(it.bmp.width, it.bmp.height, o.maxSide);
+    var w = dims.width, h = dims.height;
     var canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     var ctx = canvas.getContext('2d');
@@ -288,37 +363,126 @@
     ctx.drawImage(it.bmp, 0, 0, w, h);
     drawWatermark(ctx, w, h, o);
     var fmt = C.FORMATS[o.format];
-    it.outBlob = await encode(canvas, fmt.mime, fmt.lossy ? 0.92 : undefined);
-    if (!it.outBlob) throw new Error('浏览器编码失败');
+    var blob = await encode(canvas, fmt.mime, fmt.lossy ? o.quality : undefined);
+    if (!blob) throw new Error('浏览器编码失败');
+    if (blob.type && blob.type !== fmt.mime) throw new Error('浏览器编码格式不支持：' + blob.type);
+    it.outBlob = blob;
     it.outName = C.outputName(it.file.name, o.format);
+    it.outW = w; it.outH = h;
   }
 
   $('run').addEventListener('click', async function () {
+    if (processing || !items.length) return;
     var o = opts();
-    $('run').disabled = true;
-    var ok = 0;
-    for (var i = 0; i < items.length; i++) {
-      $('status').textContent = '处理中 ' + (i + 1) + '/' + items.length + '…';
-      try { await processOne(items[i], o); ok++; }
-      catch (e) { $('status').textContent = items[i].file.name + ' 处理失败：' + e.message; }
+    processing = true;
+    $('doneCard').hidden = true;
+    items.forEach(function (it) {
+      it.outBlob = null; it.outName = ''; it.outW = 0; it.outH = 0; it.state = 'pending'; it.error = '';
+    });
+    render();
+    var ok = 0, failed = 0;
+    try {
+      for (var i = 0; i < items.length; i++) {
+        $('status').textContent = '处理中 ' + (i + 1) + '/' + items.length + '…';
+        items[i].state = 'working';
+        render();
+        try {
+          await processOne(items[i], o);
+          items[i].state = 'done';
+          ok++;
+        } catch (e) {
+          items[i].state = 'error';
+          items[i].error = (e && e.message) ? e.message : '图片无法读取或格式不受支持';
+          failed++;
+        }
+        render();
+      }
+    } finally {
+      processing = false;
+      var msg = '完成 ' + ok + '/' + items.length + ' 张';
+      if (failed) msg += '，' + failed + ' 张失败';
+      msg += '。';
+      $('status').textContent = msg + (ok ? '可逐张下载、打包 ZIP 或导出 PDF。' : '请检查失败项后重试。');
+      $('doneCard').hidden = !(ok > 0);
       render();
     }
-    $('status').textContent = '完成 ' + ok + '/' + items.length + ' 张，可逐张下载或打包 ZIP。';
-    $('run').disabled = false;
   });
+
   $('zip').addEventListener('click', async function () {
     var done = items.filter(function (i) { return i.outBlob; });
-    var names = C.dedupeNames(done.map(function (i) { return i.outName; }));
-    var files = [];
-    for (var i = 0; i < done.length; i++) {
-      files.push({ name: names[i], data: new Uint8Array(await done[i].outBlob.arrayBuffer()) });
+    if (!done.length) { $('status').textContent = '还没有处理完成的图片，请先点「批量加水印」。'; return; }
+    $('status').textContent = '正在打包 ZIP…';
+    try {
+      var names = C.dedupeNames(done.map(function (i) { return i.outName; }));
+      var files = [];
+      for (var i = 0; i < done.length; i++) {
+        files.push({ name: names[i], data: new Uint8Array(await done[i].outBlob.arrayBuffer()) });
+      }
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(C.buildZip(files)); a.download = 'watermarked-images.zip'; a.click();
+      $('status').textContent = '已打包 ' + done.length + ' 张。';
+      $('doneCard').hidden = false;
+    } catch (e) {
+      $('status').textContent = '打包失败：' + (e && e.message ? e.message : e);
     }
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(C.buildZip(files)); a.download = 'watermarked-images.zip'; a.click();
   });
-  $('clear').addEventListener('click', function () { items = []; previewIdx = 0; $('status').textContent = ''; render(); });
 
-  [['opacity', 'opacityVal'], ['size', 'sizeVal'], ['angle', 'angleVal'], ['logoSize', 'logoSizeVal']].forEach(function (pair) {
+  $('pdf').addEventListener('click', async function () {
+    var done = items.filter(function (i) { return i.outBlob && i.outW && i.outH; });
+    if (!done.length) {
+      $('status').textContent = '还没有处理完成的图片，请先点「批量加水印」，再导出 PDF。';
+      return;
+    }
+    $('pdf').disabled = true;
+    $('status').textContent = '正在生成 PDF…';
+    try {
+      var o = opts();
+      var pages = [];
+      for (var i = 0; i < done.length; i++) {
+        var it = done[i];
+        var jpegBytes;
+        if (it.outBlob.type === 'image/jpeg') {
+          jpegBytes = new Uint8Array(await it.outBlob.arrayBuffer());
+        } else {
+          // PNG 成品无法直接做 DCTDecode：按当前 JPG 质量用 Canvas 重编码为 JPEG
+          var bmp = await loadBitmap(it.outBlob);
+          var canvas = document.createElement('canvas');
+          canvas.width = it.outW; canvas.height = it.outH;
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, it.outW, it.outH);
+          ctx.drawImage(bmp, 0, 0, it.outW, it.outH);
+          var jpegBlob = await encode(canvas, 'image/jpeg', o.quality);
+          if (!jpegBlob || (jpegBlob.type && jpegBlob.type !== 'image/jpeg')) {
+            throw new Error('浏览器无法把 PNG 成品转成 JPEG');
+          }
+          jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
+        }
+        pages.push({ data: jpegBytes, width: it.outW, height: it.outH });
+      }
+      var blob = new Blob([C.buildPdf(pages)], { type: 'application/pdf' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'watermarked-images.pdf';
+      a.click();
+      $('status').textContent = '已导出 PDF（' + pages.length + ' 页）。';
+      $('doneCard').hidden = false;
+    } catch (e) {
+      $('status').textContent = '导出 PDF 失败：' + (e && e.message ? e.message : e);
+    } finally {
+      $('pdf').disabled = items.length === 0 || processing;
+    }
+  });
+
+  $('clear').addEventListener('click', function () {
+    if (processing) return;
+    items = []; previewIdx = 0;
+    $('status').textContent = '';
+    $('previewError').hidden = true;
+    $('doneCard').hidden = true;
+    render();
+  });
+
+  [['opacity', 'opacityVal'], ['size', 'sizeVal'], ['angle', 'angleVal'], ['logoSize', 'logoSizeVal'], ['quality', 'qualityVal']].forEach(function (pair) {
     $(pair[0]).addEventListener('input', function () { $(pair[1]).textContent = this.value; drawPreview(); });
   });
   $('tile').addEventListener('change', function () {
@@ -443,6 +607,20 @@
   document.addEventListener('paste', function (e) {
     if (e.clipboardData && e.clipboardData.files.length) addFiles(e.clipboardData.files);
   });
+})();
+</script>
+<!-- 访问统计（GoatCounter，可插拔）：默认关闭，GOATCOUNTER_CODE 留空时不加载任何外部脚本。
+     注册后填入站点代码即可启用，步骤见仓库根目录 ANALYTICS.md。 -->
+<script>
+window.GOATCOUNTER_CODE = "";
+(function () {
+  var code = window.GOATCOUNTER_CODE;
+  if (!code) return;
+  var s = document.createElement('script');
+  s.async = true;
+  s.src = '//gc.zgo.at/count.js';
+  s.setAttribute('data-goatcounter', 'https://' + code + '.goatcounter.com/count');
+  document.head.appendChild(s);
 })();
 </script>
 </body>

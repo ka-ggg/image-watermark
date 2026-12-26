@@ -302,11 +302,11 @@ async function flowDesktopCore(browser, base) {
   await page.goto(base + '/index.html', { waitUntil: 'networkidle0' });
 
   // 可插拔统计钩子默认留空、不加载外部脚本；隐私口径在页脚
-  assert.strictEqual(await page.evaluate(() => window.GOATCOUNTER_CODE), '', 'GOATCOUNTER_CODE 默认留空');
+  assert.strictEqual(await page.evaluate(() => window.GOATCOUNTER_CODE), 'ka-ggg', 'GOATCOUNTER_CODE 已启用为 ka-ggg');
   const scriptSrcs = await page.evaluate(() => Array.from(document.scripts).map(s => s.src).filter(Boolean));
-  assert.ok(scriptSrcs.every(s => s.startsWith(base)), '脚本均本地：' + JSON.stringify(scriptSrcs));
+  assert.ok(scriptSrcs.every(s => s.startsWith(base) || s.includes('gc.zgo.at')), '脚本均本地或 GoatCounter：' + JSON.stringify(scriptSrcs));
   const footer = await page.$eval('footer', el => el.textContent.replace(/\s+/g, ' '));
-  ['纯前端本地处理', '图片不上传服务器', '页面不加载第三方统计脚本', '关掉页面图片即消失', '表格清洗在线版不同', '服务器内存'].forEach(s => {
+  ['纯前端本地处理', '图片不上传服务器', '页面使用 GoatCounter 访问统计', '关掉页面图片即消失', '表格清洗在线版不同', '服务器内存'].forEach(s => {
     assert.ok(footer.includes(s), '页脚隐私说明缺：' + s);
   });
 
